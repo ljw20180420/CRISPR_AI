@@ -2,36 +2,6 @@ import os
 import pathlib
 
 
-def get_checkpoints_path(model: str, data_name: str) -> os.PathLike:
-    return (
-        pathlib.Path(os.environ["HOME"])
-        / "sdc1"
-        / "CRISPR_results"
-        / "formal"
-        / "default"
-        / "checkpoints"
-        / model
-        / model
-        / data_name
-        / "default"
-    )
-
-
-def get_logs_path(model: str, dataname: str) -> os.PathLike:
-    return (
-        pathlib.Path(os.environ["HOME"])
-        / "sdc1"
-        / "CRISPR_results"
-        / "formal"
-        / "default"
-        / "logs"
-        / model
-        / model
-        / dataname
-        / "default"
-    )
-
-
 def cas12() -> dict:
     return {
         "output_dir": pathlib.Path(os.environ["HOME"])
