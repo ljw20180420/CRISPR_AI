@@ -22,16 +22,18 @@ if __name__ == "__main__":
 
     # train.display_dataset(cfg)
 
+    # if (cfg["output_dir"] / "trains").exists():
+    #     sh.rm(r=cfg["output_dir"] / "trains")
     # for model_name in cfg["train"]["models"]:
     #     for data_name in cfg["train"]["datasets"]:
     #         train.train_model(cfg, model_name, data_name)
 
-    # if (cfg["output_dir"] / "trains" / "CRIfuser").exists():
-    #     sh.rm(r=cfg["output_dir"] / "trains" / "CRIfuser")
-    # train.train_model(cfg, "CRIfuser", "AsCpf1")
-    # train.train_model(cfg, "CRIfuser", "LbCpf1")
+    if (cfg["output_dir"] / "trains" / "CRIfuser").exists():
+        sh.rm(r=cfg["output_dir"] / "trains" / "CRIfuser")
+    train.train_model(cfg, "CRIfuser", "AsCpf1")
+    train.train_model(cfg, "CRIfuser", "LbCpf1")
 
-    train.display_predict(cfg)
+    # train.display_predict(cfg)
 
     # train.compare_models(cfg)
 

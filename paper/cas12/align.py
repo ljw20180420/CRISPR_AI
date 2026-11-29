@@ -200,7 +200,7 @@ def collect_rearr_input(cfg: dict) -> None:
             df_LbCpf1 = []
             for fastq_file in os.listdir(cfg["output_dir"] / "sites" / site):
                 SRR = fastq_file.split("_")[0]
-                if SRR2cas[SRR] not in cfg["cas_proteins"]:
+                if SRR2cas[SRR] not in cfg["train"]["datasets"]:
                     # control
                     continue
 
@@ -239,7 +239,7 @@ def align_by_rearr(cfg: dict) -> None:
     with open(ref_file, "r") as rd, open(direction_file, "w") as dd:
         for line in rd:
             dd.write("up\n")
-    for cas in cfg["cas_proteins"]:
+    for cas in cfg["train"]["datasets"]:
         query_file = cfg["output_dir"] / f"{cas}.query"
         alg_file = cfg["output_dir"] / f"{cas}.alg"
         sh.bash(

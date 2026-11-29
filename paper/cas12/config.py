@@ -32,15 +32,6 @@ def get_logs_path(model: str, dataname: str) -> os.PathLike:
     )
 
 
-def predict() -> dict:
-    return {
-        "models": ["CRIfuser", "inDelphi", "FOREcasT", "Lindel"],
-        "data_name": "SX_spcas9",
-        "target": "GreatestCommonCrossEntropy",
-        "maximize_target": False,
-    }
-
-
 def cas12() -> dict:
     return {
         "output_dir": pathlib.Path(os.environ["HOME"])
@@ -65,8 +56,6 @@ def cas12() -> dict:
             "DNMT1_site_3_d1",
             "DNMT1_site_7_d0",
         ],
-        "cas_proteins": ["AsCpf1", "LbCpf1"],
-        "predict": predict(),
         "inference": {
             "ext1_up": 25,
             "ext1_down": 6,
@@ -80,7 +69,6 @@ def cas12() -> dict:
             "num_epochs": 33,
             "last_epoch": -1,
             "clip_value": 1.0,
-            "accumulate_steps": 1,
             "device": "cuda",
             "generator": {"seed": 63036},
             "initializer": {"name": "kaiming_uniform_"},
@@ -130,6 +118,8 @@ def cas12() -> dict:
             },
             "models": {
                 "CRIfuser": {
+                    "expand_data_fold": 1000,
+                    "accumulate_steps": 4,
                     "ext1_up": 25,
                     "ext1_down": 6,
                     "ext2_up": 6,
@@ -157,15 +147,21 @@ def cas12() -> dict:
                     "autocast": False,
                 },
                 "inDelphi": {
+                    "expand_data_fold": 1,
+                    "accumulate_steps": 1,
                     "max_del_size": 44,
                     "mid_dim": 16,
                 },
                 "FOREcasT": {
+                    "expand_data_fold": 1,
+                    "accumulate_steps": 1,
                     "max_del_size": 44,
                     "reg_const": 0.01,
                     "i1_reg_const": 0.01,
                 },
                 "Lindel": {
+                    "expand_data_fold": 1,
+                    "accumulate_steps": 1,
                     "max_del_size": 44,
                     "mh_len": 4,
                     "reg_mode": "l2",

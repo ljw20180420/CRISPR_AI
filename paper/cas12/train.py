@@ -316,42 +316,50 @@ def train_model(cfg: dict, model_name: str, data_name: str) -> None:
         collate_fn=lambda examples: examples,
     )
 
+    expand_data_fold = cfg["train"]["models"][model_name]["expand_data_fold"]
+    accumulate_steps = cfg["train"]["models"][model_name]["accumulate_steps"]
     for epoch in tqdm(range(last_epoch + 1, cfg["train"]["num_epochs"])):
         # train
         model.train()
         model.zero_grad()  # optimizer.zero_grad() is different when multiple models share a common optimizer
         train_loss, train_loss_num, grad_norm = 0.0, 0.0, 0.0
-        for step, examples in tqdm(enumerate(train_dataloader)):
-            batch = model.data_collator(
-                examples, output_label=True, my_generator=my_generator
-            )
+        for repeat in tqdm(range(expand_data_fold)):
+            for step, examples in tqdm(enumerate(train_dataloader)):
+                flatten_step = repeat * len(train_dataloader) + step
 
-            result = model(
-                input=batch["input"],
-                label=batch["label"],
-                my_generator=my_generator,
-            )
+                batch = model.data_collator(
+                    examples, output_label=True, my_generator=my_generator
+                )
 
-            result["loss"].backward()
-            if (step + 1) % cfg["train"]["accumulate_steps"] == 0 or step == len(
-                train_dataloader
-            ):
-                grad_norm += torch.nn.utils.clip_grad_norm_(
-                    parameters=model.parameters(), max_norm=cfg["train"]["clip_value"]
-                ).item()
-                my_optimizer.step()
-                model.zero_grad()
+                result = model(
+                    input=batch["input"],
+                    label=batch["label"],
+                    my_generator=my_generator,
+                )
 
-            train_loss += (
-                result["loss"].item()
-                if not isinstance(result["loss"], Number)
-                else result["loss"]
-            )
-            train_loss_num += (
-                result["loss_num"].item()
-                if not isinstance(result["loss_num"], Number)
-                else result["loss_num"]
-            )
+                result["loss"].backward()
+                if (
+                    flatten_step + 1
+                ) % accumulate_steps == 0 or flatten_step + 1 == expand_data_fold * len(
+                    train_dataloader
+                ):
+                    grad_norm += torch.nn.utils.clip_grad_norm_(
+                        parameters=model.parameters(),
+                        max_norm=cfg["train"]["clip_value"],
+                    ).item()
+                    my_optimizer.step()
+                    model.zero_grad()
+
+                train_loss += (
+                    result["loss"].item()
+                    if not isinstance(result["loss"], Number)
+                    else result["loss"]
+                )
+                train_loss_num += (
+                    result["loss_num"].item()
+                    if not isinstance(result["loss_num"], Number)
+                    else result["loss_num"]
+                )
 
         if model_name == "inDelphi":
             model.train_knn(train_dataloader, eval_dataloader, my_generator)
@@ -541,8 +549,6 @@ def display_predict(cfg: dict):
 
             infer_df = pd.DataFrame({"ref": refs, "cut": cuts})
             for model_name in cfg["train"]["models"]:
-                if model_name != "CRIfuser":
-                    continue
                 for metric_name in cfg["train"]["metrics"]:
                     infer_out = inference_model(
                         cfg, model_name, data_name, metric_name, infer_df
