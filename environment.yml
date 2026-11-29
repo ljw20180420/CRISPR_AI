@@ -39,4 +39,4 @@ dependencies:
   - pip
   - pip:
     - HolisticTraceAnalysis
-    - common-ai
+    - common-ai==0.1.21
