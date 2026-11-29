@@ -5,6 +5,8 @@ channels:
   - defaults
   - conda-pypi
 dependencies:
+  - conda-forge::plotly
+  - conda-forge::python-kaleido
   - bioconda::rearr
   - conda-forge::sh
   - conda-forge::ncurses

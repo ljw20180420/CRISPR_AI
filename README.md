@@ -25,6 +25,8 @@ $ ./run.py --help
 
 ## Inference
 
+### Command line
+
 ```shell
 $ ./run.py infer --help
 ```
@@ -39,13 +41,43 @@ $ ./run.py infer \
   --inference.ext2_up 6 \
   --inference.ext2_down 25 \
   --inference.max_del_size 0 \
-  --test.checkpoints_path ljw20180420/CRIfuser_CRIfuser_SX_ispymac \
-  --test.logs_path ljw20180420/CRIfuser_CRIfuser_SX_ispymac \
+  --test.checkpoints_path ljw20180420/CRIfuser_CRIfuser_SX_spcas9 \
+  --test.logs_path ljw20180420/CRIfuser_CRIfuser_SX_spcas9 \
   --test.target GreatestCommonCrossEntropy \
   --test.maximize_target false \
   --test.overwrite {}
 ```
-Set both `--test.checkpoints_path` and `--test.logs_path` to the huggingface repository. Set `--inference.max_del_size 44` for `inDelphi`, `FOREcasT`, `Lindel`. Set `--inference.max_del_size 0` for other models.
+Set `--inference.max_del_size 44` for `inDelphi`, `FOREcasT`, `Lindel`. Set `--inference.max_del_size 0` for other models.
+
+Set both `--test.checkpoints_path` and `--test.logs_path` to the huggingface repository. If you have downloaded the model locally, specify `--test.checkpoints_path` as the folder containing epoch-wise checkpoints subfolders. For example, you have
+
+- `path_to_you_local_checkpoints/checkpoint-0`
+- `path_to_you_local_checkpoints/checkpoint-1`
+- ...
+
+Then specify `--test.checkpoints_path path_to_you_local_checkpoints`.
+
+Similarly, specify `--test.logs_path` as the folder containing `train` subfolder. Although only `train` subfolder is necessary, `--test.logs_path` generally also contains `test` and `explain` subfolders sibling to `train` folders. For example, you have
+
+- `path_to_you_local_train_logs/train`
+- `path_to_you_local_train_logs/test`
+- `path_to_you_local_train_logs/explain`
+
+Then specify `--test.logs_path path_to_you_local_train_logs`.
+
+The `--input` file contains three columns:
+
+- reference
+- cleavage position
+- scaffold (spcas9, spymac, ispymac)
+
+An example `--input` is at [inference.csv.gz](AI/dataset/inference.csv.gz).
+
+### Python api
+
+See [example](examples/__init__.py).
+
+### Gradio app
 
 The gradio app is available for `CRIfuser` trained on `spycas9`, `spymac`, `ispymac`.
 ```
@@ -66,18 +98,10 @@ The example training config is `AI/preprocess/train.yaml`. The example testing c
 
 # TODO
 - CRISPR_AI
-  - revise
-    - cas12
-      - 可视化找问题
-      - 调整metric
-      - 筛选reads
-      - 实在不行才微调
-    - split
-      - 用ref，无泄漏
-  - 简化预测使用（利用cli），优化文档
   - Entrez
+  - geofetch
   - tikZ
-  -  dot
+  - dot
   - mermaid
 
 - rename Likelihood to LogLikelihood

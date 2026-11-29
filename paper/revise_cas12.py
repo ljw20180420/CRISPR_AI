@@ -1,8 +1,9 @@
 #!/usr/bin/env python
-
 import os
 import pathlib
 import sys
+
+import sh
 
 os.chdir(os.fspath(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, os.getcwd())
@@ -19,9 +20,20 @@ if __name__ == "__main__":
     # align.collect_rearr_input(cfg)
     # align.align_by_rearr(cfg)
 
-    for model_name in cfg["train"]["models"]:
-        for data_name in cfg["train"]["datasets"]:
-            train.train_model(cfg, model_name="CRIfuser", data_name="AsCpf1")
+    # train.display_dataset(cfg)
+
+    # for model_name in cfg["train"]["models"]:
+    #     for data_name in cfg["train"]["datasets"]:
+    #         train.train_model(cfg, model_name, data_name)
+
+    # if (cfg["output_dir"] / "trains" / "CRIfuser").exists():
+    #     sh.rm(r=cfg["output_dir"] / "trains" / "CRIfuser")
+    # train.train_model(cfg, "CRIfuser", "AsCpf1")
+    # train.train_model(cfg, "CRIfuser", "LbCpf1")
+
+    train.display_predict(cfg)
+
+    # train.compare_models(cfg)
 
     # predict.predict_by_AI_models(cfg)
     # predict.get_metrics(cfg)

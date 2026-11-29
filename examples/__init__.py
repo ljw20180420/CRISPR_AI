@@ -12,6 +12,8 @@ def inference(
 ) -> pd.DataFrame:
     """
     infer_df: dataframe with columns ref, cut, scaffold (spycas9, spymac, ispymac)
+    checkpoints_path: either the hf repos, say ljw20180420/CRIfuser_CRIfuser_SX_spcas9, or the local folder containing epoch-wise checkpoints subfolders, say path_to_you_local_checkpoints which contains checkpoint-0, checkpoint-1, checkpoint-2 etc
+    logs_path: either the hf repos, say ljw20180420/CRIfuser_CRIfuser_SX_spcas9, or the local folder containing train subfolder, which further contains train logs
     """
 
     # These values depend on training setting. Do not change them.

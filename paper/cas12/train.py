@@ -1,17 +1,21 @@
 import json
 from numbers import Number
 
+import datasets
 import numpy as np
 import pandas as pd
+import plotly.express as px
+import sh
 import torch
 from common_ai.generator import MyGenerator
 from common_ai.initializer import MyInitializer
 from common_ai.lr_scheduler import MyLrScheduler
 from common_ai.optimizer import MyOptimizer
-from common_ai.utils import SeqTokenizer, split_train_valid_test
-from datasets import Dataset
+from common_ai.utils import SeqTokenizer
+from jsonargparse import Namespace
 from tqdm import tqdm
 
+from AI.inference import MyInference
 from AI.metric import MSE, GreatestCommonCrossEntropy
 from AI.preprocess.CRIfuser.model import CRIfuser
 from AI.preprocess.FOREcasT.model import FOREcasT
@@ -19,7 +23,7 @@ from AI.preprocess.inDelphi.model import inDelphi
 from AI.preprocess.Lindel.model import Lindel
 
 
-def get_dataset(cfg: dict, data_name: str) -> Dataset:
+def get_dataset(cfg: dict, data_name: str) -> datasets.Dataset:
     df_ref = pd.read_csv(
         cfg["output_dir"] / "rearr.ref",
         header=None,
@@ -159,7 +163,7 @@ def get_dataset(cfg: dict, data_name: str) -> Dataset:
         insert_countss.append(insert_counts)
         insert_count_longs.append(insert_count_long)
 
-    ds = Dataset.from_dict({
+    ds = datasets.Dataset.from_dict({
         "ref1": ref1s,
         "ref2": ref2s,
         "cut1": cut1s,
@@ -180,6 +184,72 @@ def get_dataset(cfg: dict, data_name: str) -> Dataset:
     ds["validation"] = ds.pop("test")
 
     return ds
+
+
+def display_dataset(cfg: dict) -> None:
+    ext1_up = cfg["inference"]["ext1_up"]
+    ext1_down = cfg["inference"]["ext1_down"]
+    ext2_up = cfg["inference"]["ext2_up"]
+    ext2_down = cfg["inference"]["ext2_down"]
+    for data_name, data_param in cfg["train"]["datasets"].items():
+        ds = get_dataset(cfg, data_name)
+        for split in ["train", "validation"]:
+            for idx, example in enumerate(ds[split]):
+                ref1 = example["ref1"]
+                ref2 = example["ref2"]
+                cut1 = example["cut1"]
+                cut2 = example["cut2"]
+
+                ob = np.zeros((
+                    data_param["random_insert_uplimit"] + 2,
+                    len(ref2) + 1,
+                    len(ref1) + 1,
+                ))
+                ob = ob.flatten()
+                ob[example["ob_idx"]] = example["ob_val"]
+                ob = ob.reshape(
+                    data_param["random_insert_uplimit"] + 2,
+                    len(ref2) + 1,
+                    len(ref1) + 1,
+                ).sum(axis=0)
+                ob = ob[
+                    cut2 - ext2_up : cut2 + ext2_down, cut1 - ext1_up : cut1 + ext1_down
+                ]
+
+                fig = px.imshow(
+                    img=ob,
+                    x=list(range(-ext1_up, ext1_down)),
+                    y=list(range(-ext2_up, ext2_down)),
+                    aspect="equal",
+                    text_auto=True,
+                )
+                (cfg["output_dir"] / "draws" / "datasets").mkdir(
+                    exist_ok=True, parents=True
+                )
+                fig.write_image(
+                    cfg["output_dir"]
+                    / "draws"
+                    / "datasets"
+                    / f"{data_name}_{split}_{idx}.pdf"
+                )
+
+            sh.pdfunite(
+                *[
+                    cfg["output_dir"]
+                    / "draws"
+                    / "datasets"
+                    / f"{data_name}_{split}_{idx}.pdf"
+                    for idx in range(len(ds[split]))
+                ],
+                cfg["output_dir"] / "draws" / "datasets" / f"{data_name}_{split}.pdf",
+            )
+            for idx in range(len(ds[split])):
+                (
+                    cfg["output_dir"]
+                    / "draws"
+                    / "datasets"
+                    / f"{data_name}_{split}_{idx}.pdf"
+                ).unlink()
 
 
 def train_model(cfg: dict, model_name: str, data_name: str) -> None:
@@ -377,3 +447,186 @@ def train_model(cfg: dict, model_name: str, data_name: str) -> None:
             / f"checkpoint-{epoch}"
             / "checkpoint.pt",
         )
+
+
+@torch.no_grad()
+def inference_model(
+    cfg: dict, model_name: str, data_name: str, metric_name: str, infer_df: pd.DataFrame
+) -> pd.DataFrame:
+    ext_up = max(
+        cfg["inference"]["ext1_up"],
+        cfg["inference"]["ext2_up"],
+        cfg["inference"]["max_del_size"] + max(2, 3),
+    )
+    ext_down = max(
+        cfg["inference"]["ext1_down"],
+        cfg["inference"]["ext2_down"],
+        cfg["inference"]["max_del_size"] + max(2, 3),
+    )
+
+    df_info = pd.read_json(
+        cfg["output_dir"] / "trains" / model_name / data_name / "info.log",
+        lines=True,
+    )
+    for metric_name in cfg["train"]["metrics"]:
+        best_epoch = df_info[metric_name].idxmin()
+
+    model = eval(model_name)(**cfg["train"]["models"][model_name])
+    my_generator = MyGenerator(**cfg["train"]["generator"])
+    checkpoint = torch.load(
+        cfg["output_dir"]
+        / "trains"
+        / model_name
+        / data_name
+        / f"checkpoint-{best_epoch}"
+        / "checkpoint.pt",
+        weights_only=False,
+    )
+    model.load_state_dict(checkpoint["model"])
+    my_generator.load_state_dict(checkpoint["generator"])
+    setattr(model, "device", cfg["train"]["device"])
+    if isinstance(model, torch.nn.Module):
+        model.to(model.device)
+        model.eval()
+
+    for ref, cut in zip(infer_df["ref"], infer_df["cut"]):
+        assert cut >= ext_up, (
+            f"sequence upstream to cut should be at least {ext_up} bps"
+        )
+        assert len(ref) - cut >= ext_down, (
+            f"sequence downstream to cut should be at least {ext_down} bps"
+        )
+    infer_df = infer_df.rename(columns={"ref": "ref1", "cut": "cut1"})
+    infer_df["ref2"] = infer_df["ref1"]
+    infer_df["cut2"] = infer_df["cut1"]
+
+    inference_dataloader = torch.utils.data.DataLoader(
+        dataset=datasets.Dataset.from_pandas(infer_df),
+        batch_size=cfg["train"]["batch_size"],
+        collate_fn=lambda examples: examples,
+    )
+
+    dfs, accum_sample_idx = [], 0
+    for examples in inference_dataloader:
+        batch = model.data_collator(
+            examples, output_label=False, my_generator=my_generator
+        )
+        df = model.eval_output(examples, batch, my_generator)
+        df["sample_idx"] += accum_sample_idx
+        accum_sample_idx += len(examples)
+        dfs.append(df)
+
+    return pd.concat(dfs).reset_index(drop=True)
+
+
+def display_predict(cfg: dict):
+    ext1_up = cfg["inference"]["ext1_up"]
+    ext1_down = cfg["inference"]["ext1_down"]
+    ext2_up = cfg["inference"]["ext2_up"]
+    ext2_down = cfg["inference"]["ext2_down"]
+    for data_name in cfg["train"]["datasets"]:
+        ds = get_dataset(cfg, data_name)
+        for split in ["train", "validation"]:
+            refs = []
+            cuts = []
+            for example in ds[split]:
+                ref1 = example["ref1"]
+                ref2 = example["ref2"]
+                cut1 = example["cut1"]
+                cut2 = example["cut2"]
+                ref = ref1[:cut1] + ref2[cut2:]
+                cut = cut1
+                refs.append(ref)
+                cuts.append(cut)
+
+            infer_df = pd.DataFrame({"ref": refs, "cut": cuts})
+            for model_name in cfg["train"]["models"]:
+                if model_name != "CRIfuser":
+                    continue
+                for metric_name in cfg["train"]["metrics"]:
+                    infer_out = inference_model(
+                        cfg, model_name, data_name, metric_name, infer_df
+                    )
+                    for idx in range(len(infer_df)):
+                        proba = (
+                            infer_out.query("sample_idx == @idx")
+                            .pivot_table(
+                                values="proba",
+                                index="rpos2",
+                                columns="rpos1",
+                                fill_value=0,
+                            )
+                            .reindex(
+                                index=range(-ext2_up, ext2_down),
+                                columns=range(-ext1_up, ext1_down),
+                                fill_value=0,
+                            )
+                            .to_numpy()
+                        )
+
+                        fig = px.imshow(
+                            img=proba,
+                            x=list(range(-ext1_up, ext1_down)),
+                            y=list(range(-ext2_up, ext2_down)),
+                            aspect="equal",
+                            text_auto=True,
+                        )
+
+                        (cfg["output_dir"] / "draws" / "predicts").mkdir(
+                            exist_ok=True, parents=True
+                        )
+                        fig.write_image(
+                            cfg["output_dir"]
+                            / "draws"
+                            / "predicts"
+                            / f"{data_name}_{split}_{model_name}_{metric_name}_{idx}.pdf"
+                        )
+
+                    sh.pdfunite(
+                        *[
+                            cfg["output_dir"]
+                            / "draws"
+                            / "predicts"
+                            / f"{data_name}_{split}_{model_name}_{metric_name}_{idx}.pdf"
+                            for idx in range(len(infer_df))
+                        ],
+                        cfg["output_dir"]
+                        / "draws"
+                        / "predicts"
+                        / f"{data_name}_{split}_{model_name}_{metric_name}.pdf",
+                    )
+                    for idx in range(len(infer_df)):
+                        (
+                            cfg["output_dir"]
+                            / "draws"
+                            / "predicts"
+                            / f"{data_name}_{split}_{model_name}_{metric_name}_{idx}.pdf"
+                        ).unlink()
+
+
+def compare_models(cfg: dict):
+    df_slices = []
+    for model_name in cfg["train"]["models"]:
+        for data_name in cfg["train"]["datasets"]:
+            df_slice = pd.read_json(
+                cfg["output_dir"] / "trains" / model_name / data_name / "info.log",
+                lines=True,
+            ).assign(model_name=model_name, data_name=data_name)
+
+            df_slices.append(df_slice)
+
+    df = pd.concat(df_slices, ignore_index=True)
+    for data_name in cfg["train"]["datasets"]:
+        df_slice = df.query("data_name == @data_name").reset_index(drop=True)
+        for metric_name in cfg["train"]["metrics"]:
+            fig = px.line(
+                df_slice,
+                x="epoch",
+                y=metric_name,
+                color="model_name",
+            )
+
+            (cfg["output_dir"] / "draws").mkdir(exist_ok=True, parents=True)
+            fig.write_image(
+                cfg["output_dir"] / "draws" / f"{data_name}_{metric_name}.pdf"
+            )
