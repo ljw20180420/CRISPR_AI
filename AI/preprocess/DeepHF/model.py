@@ -41,6 +41,7 @@ class DeepHF(MyModelAbstract, nn.Module):
         fc_num_hidden_layers: int,
         fc_num_units: int,
         fc_activation: Literal["elu", "relu", "tanh", "sigmoid", "hard_sigmoid"],
+        **kwargs,
     ) -> None:
         """DeepHF arguments.
 
@@ -100,9 +101,9 @@ class DeepHF(MyModelAbstract, nn.Module):
         elif fc_activation == "sigmoid":
             self.fc_activation = nn.Sigmoid()
         else:
-            assert (
-                fc_activation == "hard_sigmoid"
-            ), f"unknown fc_activation {fc_activation}"
+            assert fc_activation == "hard_sigmoid", (
+                f"unknown fc_activation {fc_activation}"
+            )
             self.fc_activation = nn.Hardsigmoid()
 
         # 22 is "S" + sgRNA21mer
@@ -150,17 +151,15 @@ class DeepHF(MyModelAbstract, nn.Module):
         X = self.fcs(X)
         logit = self.mix_output(X)
         if label is not None:
-            observation = torch.stack(
-                [
-                    ob[
-                        c2 - self.ext2_up : c2 + self.ext2_down + 1,
-                        c1 - self.ext1_up : c1 + self.ext1_down + 1,
-                    ]
-                    for ob, c1, c2 in zip(
-                        label["observation"], label["cut1"], label["cut2"]
-                    )
+            observation = torch.stack([
+                ob[
+                    c2 - self.ext2_up : c2 + self.ext2_down + 1,
+                    c1 - self.ext1_up : c1 + self.ext1_down + 1,
                 ]
-            ).to(self.device)
+                for ob, c1, c2 in zip(
+                    label["observation"], label["cut1"], label["cut2"]
+                )
+            ]).to(self.device)
             # negative log likelihood
             loss, loss_num = self.loss_fun(
                 logit,
@@ -194,29 +193,27 @@ class DeepHF(MyModelAbstract, nn.Module):
         batch_size = probas.shape[0]
         ref1_dim = self.ext1_up + self.ext1_down + 1
         ref2_dim = self.ext2_up + self.ext2_down + 1
-        df = pd.DataFrame(
-            {
-                "sample_idx": repeat(
-                    np.arange(batch_size),
-                    "b -> (b r2 r1)",
-                    r1=ref1_dim,
-                    r2=ref2_dim,
-                ),
-                "proba": probas.flatten(),
-                "rpos1": repeat(
-                    np.arange(-self.ext1_up, self.ext1_down + 1),
-                    "r1 -> (b r2 r1)",
-                    b=batch_size,
-                    r2=ref2_dim,
-                ),
-                "rpos2": repeat(
-                    np.arange(-self.ext2_up, self.ext2_down + 1),
-                    "r2 -> (b r2 r1)",
-                    b=batch_size,
-                    r1=ref1_dim,
-                ),
-            }
-        )
+        df = pd.DataFrame({
+            "sample_idx": repeat(
+                np.arange(batch_size),
+                "b -> (b r2 r1)",
+                r1=ref1_dim,
+                r2=ref2_dim,
+            ),
+            "proba": probas.flatten(),
+            "rpos1": repeat(
+                np.arange(-self.ext1_up, self.ext1_down + 1),
+                "r1 -> (b r2 r1)",
+                b=batch_size,
+                r2=ref2_dim,
+            ),
+            "rpos2": repeat(
+                np.arange(-self.ext2_up, self.ext2_down + 1),
+                "r2 -> (b r2 r1)",
+                b=batch_size,
+                r1=ref1_dim,
+            ),
+        })
         return df
 
     @classmethod
@@ -254,6 +251,7 @@ class MLP(MyModelAbstract, nn.Module):
         fc_num_hidden_layers: int,
         fc_num_units: int,
         fc_activation: Literal["elu", "relu", "tanh", "sigmoid", "hard_sigmoid"],
+        **kwargs,
     ) -> None:
         """MLP arguments.
 
@@ -289,9 +287,9 @@ class MLP(MyModelAbstract, nn.Module):
         elif fc_activation == "sigmoid":
             self.fc_activation = nn.Sigmoid()
         else:
-            assert (
-                fc_activation == "hard_sigmoid"
-            ), f"unknown fc_activation {fc_activation}"
+            assert fc_activation == "hard_sigmoid", (
+                f"unknown fc_activation {fc_activation}"
+            )
             self.fc_activation = nn.Hardsigmoid()
 
         # 22 is "S" + sgRNA21mer, 6 is PSACGT
@@ -338,17 +336,15 @@ class MLP(MyModelAbstract, nn.Module):
         X = self.fcs(X)
         logit = self.mix_output(X)
         if label is not None:
-            observation = torch.stack(
-                [
-                    ob[
-                        c2 - self.ext2_up : c2 + self.ext2_down + 1,
-                        c1 - self.ext1_up : c1 + self.ext1_down + 1,
-                    ]
-                    for ob, c1, c2 in zip(
-                        label["observation"], label["cut1"], label["cut2"]
-                    )
+            observation = torch.stack([
+                ob[
+                    c2 - self.ext2_up : c2 + self.ext2_down + 1,
+                    c1 - self.ext1_up : c1 + self.ext1_down + 1,
                 ]
-            ).to(self.device)
+                for ob, c1, c2 in zip(
+                    label["observation"], label["cut1"], label["cut2"]
+                )
+            ]).to(self.device)
             # negative log likelihood
             loss, loss_num = self.loss_fun(
                 logit,
@@ -382,29 +378,27 @@ class MLP(MyModelAbstract, nn.Module):
         batch_size = probas.shape[0]
         ref1_dim = self.ext1_up + self.ext1_down + 1
         ref2_dim = self.ext2_up + self.ext2_down + 1
-        df = pd.DataFrame(
-            {
-                "sample_idx": repeat(
-                    np.arange(batch_size),
-                    "b -> (b r2 r1)",
-                    r1=ref1_dim,
-                    r2=ref2_dim,
-                ),
-                "proba": probas.flatten(),
-                "rpos1": repeat(
-                    np.arange(-self.ext1_up, self.ext1_down + 1),
-                    "r1 -> (b r2 r1)",
-                    b=batch_size,
-                    r2=ref2_dim,
-                ),
-                "rpos2": repeat(
-                    np.arange(-self.ext2_up, self.ext2_down + 1),
-                    "r2 -> (b r2 r1)",
-                    b=batch_size,
-                    r1=ref1_dim,
-                ),
-            }
-        )
+        df = pd.DataFrame({
+            "sample_idx": repeat(
+                np.arange(batch_size),
+                "b -> (b r2 r1)",
+                r1=ref1_dim,
+                r2=ref2_dim,
+            ),
+            "proba": probas.flatten(),
+            "rpos1": repeat(
+                np.arange(-self.ext1_up, self.ext1_down + 1),
+                "r1 -> (b r2 r1)",
+                b=batch_size,
+                r2=ref2_dim,
+            ),
+            "rpos2": repeat(
+                np.arange(-self.ext2_up, self.ext2_down + 1),
+                "r2 -> (b r2 r1)",
+                b=batch_size,
+                r1=ref1_dim,
+            ),
+        })
         return df
 
     @classmethod
@@ -439,6 +433,7 @@ class CNN(MyModelAbstract, nn.Module):
         fc_activation: Literal["elu", "relu", "tanh", "sigmoid", "hard_sigmoid"],
         kernel_sizes: list[int],
         feature_maps: list[int],
+        **kwargs,
     ) -> None:
         """CNN arguments.
 
@@ -485,29 +480,27 @@ class CNN(MyModelAbstract, nn.Module):
         elif fc_activation == "sigmoid":
             self.fc_activation = nn.Sigmoid()
         else:
-            assert (
-                fc_activation == "hard_sigmoid"
-            ), f"unknown fc_activation {fc_activation}"
+            assert fc_activation == "hard_sigmoid", (
+                f"unknown fc_activation {fc_activation}"
+            )
             self.fc_activation = nn.Hardsigmoid()
 
-        self.cnns = nn.ModuleList(
-            [
-                nn.Sequential(
-                    Rearrange("b l c -> b c l"),
-                    nn.Conv1d(
-                        in_channels=em_dim,
-                        out_channels=feature_map,
-                        kernel_size=kernel_size,
-                        stride=1,
-                        padding="same",
-                    ),
-                    self.fc_activation,
-                    nn.MaxPool1d(kernel_size=22),
-                    Rearrange("b c 1 -> b c"),
-                )
-                for kernel_size, feature_map in zip(kernel_sizes, feature_maps)
-            ]
-        )
+        self.cnns = nn.ModuleList([
+            nn.Sequential(
+                Rearrange("b l c -> b c l"),
+                nn.Conv1d(
+                    in_channels=em_dim,
+                    out_channels=feature_map,
+                    kernel_size=kernel_size,
+                    stride=1,
+                    padding="same",
+                ),
+                self.fc_activation,
+                nn.MaxPool1d(kernel_size=22),
+                Rearrange("b c 1 -> b c"),
+            )
+            for kernel_size, feature_map in zip(kernel_sizes, feature_maps)
+        ])
 
         self.fc1 = nn.Sequential(
             nn.Linear(
@@ -555,17 +548,15 @@ class CNN(MyModelAbstract, nn.Module):
         X = self.fcs(X)
         logit = self.mix_output(X)
         if label is not None:
-            observation = torch.stack(
-                [
-                    ob[
-                        c2 - self.ext2_up : c2 + self.ext2_down + 1,
-                        c1 - self.ext1_up : c1 + self.ext1_down + 1,
-                    ]
-                    for ob, c1, c2 in zip(
-                        label["observation"], label["cut1"], label["cut2"]
-                    )
+            observation = torch.stack([
+                ob[
+                    c2 - self.ext2_up : c2 + self.ext2_down + 1,
+                    c1 - self.ext1_up : c1 + self.ext1_down + 1,
                 ]
-            ).to(self.device)
+                for ob, c1, c2 in zip(
+                    label["observation"], label["cut1"], label["cut2"]
+                )
+            ]).to(self.device)
             # negative log likelihood
             loss, loss_num = self.loss_fun(
                 logit,
@@ -599,29 +590,27 @@ class CNN(MyModelAbstract, nn.Module):
         batch_size = probas.shape[0]
         ref1_dim = self.ext1_up + self.ext1_down + 1
         ref2_dim = self.ext2_up + self.ext2_down + 1
-        df = pd.DataFrame(
-            {
-                "sample_idx": repeat(
-                    np.arange(batch_size),
-                    "b -> (b r2 r1)",
-                    r1=ref1_dim,
-                    r2=ref2_dim,
-                ),
-                "proba": probas.flatten(),
-                "rpos1": repeat(
-                    np.arange(-self.ext1_up, self.ext1_down + 1),
-                    "r1 -> (b r2 r1)",
-                    b=batch_size,
-                    r2=ref2_dim,
-                ),
-                "rpos2": repeat(
-                    np.arange(-self.ext2_up, self.ext2_down + 1),
-                    "r2 -> (b r2 r1)",
-                    b=batch_size,
-                    r1=ref1_dim,
-                ),
-            }
-        )
+        df = pd.DataFrame({
+            "sample_idx": repeat(
+                np.arange(batch_size),
+                "b -> (b r2 r1)",
+                r1=ref1_dim,
+                r2=ref2_dim,
+            ),
+            "proba": probas.flatten(),
+            "rpos1": repeat(
+                np.arange(-self.ext1_up, self.ext1_down + 1),
+                "r1 -> (b r2 r1)",
+                b=batch_size,
+                r2=ref2_dim,
+            ),
+            "rpos2": repeat(
+                np.arange(-self.ext2_up, self.ext2_down + 1),
+                "r2 -> (b r2 r1)",
+                b=batch_size,
+                r1=ref1_dim,
+            ),
+        })
         return df
 
     @classmethod
@@ -726,6 +715,7 @@ class XGBoost(MyModelAbstract):
         subsample: float,
         reg_lambda: float,
         num_boost_round: int,
+        **kwargs,
     ) -> None:
         """XGBoost arguments.
 
@@ -782,29 +772,27 @@ class XGBoost(MyModelAbstract):
         batch_size = probas.shape[0]
         ref1_dim = self.ext1_up + self.ext1_down + 1
         ref2_dim = self.ext2_up + self.ext2_down + 1
-        df = pd.DataFrame(
-            {
-                "sample_idx": repeat(
-                    np.arange(batch_size),
-                    "b -> (b r2 r1)",
-                    r1=ref1_dim,
-                    r2=ref2_dim,
-                ),
-                "proba": probas.flatten(),
-                "rpos1": repeat(
-                    np.arange(-self.ext1_up, self.ext1_down + 1),
-                    "r1 -> (b r2 r1)",
-                    b=batch_size,
-                    r2=ref2_dim,
-                ),
-                "rpos2": repeat(
-                    np.arange(-self.ext2_up, self.ext2_down + 1),
-                    "r2 -> (b r2 r1)",
-                    b=batch_size,
-                    r1=ref1_dim,
-                ),
-            }
-        )
+        df = pd.DataFrame({
+            "sample_idx": repeat(
+                np.arange(batch_size),
+                "b -> (b r2 r1)",
+                r1=ref1_dim,
+                r2=ref2_dim,
+            ),
+            "proba": probas.flatten(),
+            "rpos1": repeat(
+                np.arange(-self.ext1_up, self.ext1_down + 1),
+                "r1 -> (b r2 r1)",
+                b=batch_size,
+                r2=ref2_dim,
+            ),
+            "rpos2": repeat(
+                np.arange(-self.ext2_up, self.ext2_down + 1),
+                "r2 -> (b r2 r1)",
+                b=batch_size,
+                r1=ref1_dim,
+            ),
+        })
         return df
 
     def state_dict(self) -> dict:
@@ -949,17 +937,15 @@ class XGBoost(MyModelAbstract):
         if label is not None:
             observation = (
                 rearrange(
-                    torch.stack(
-                        [
-                            ob[
-                                c2 - self.ext2_up : c2 + self.ext2_down + 1,
-                                c1 - self.ext1_up : c1 + self.ext1_down + 1,
-                            ]
-                            for ob, c1, c2 in zip(
-                                label["observation"], label["cut1"], label["cut2"]
-                            )
+                    torch.stack([
+                        ob[
+                            c2 - self.ext2_up : c2 + self.ext2_down + 1,
+                            c1 - self.ext1_up : c1 + self.ext1_down + 1,
                         ]
-                    ),
+                        for ob, c1, c2 in zip(
+                            label["observation"], label["cut1"], label["cut2"]
+                        )
+                    ]),
                     "b r2 r1 -> b (r2 r1)",
                 )
                 .cpu()
@@ -999,6 +985,7 @@ class SGDClassifier(MyModelAbstract):
         penalty: Optional[Literal["l2", "l1", "elasticnet"]],
         alpha: float,
         l1_ratio: float,
+        **kwargs,
     ) -> None:
         """SGDClassifier arguments.
 
@@ -1058,29 +1045,27 @@ class SGDClassifier(MyModelAbstract):
         batch_size = probas.shape[0]
         ref1_dim = self.ext1_up + self.ext1_down + 1
         ref2_dim = self.ext2_up + self.ext2_down + 1
-        df = pd.DataFrame(
-            {
-                "sample_idx": repeat(
-                    np.arange(batch_size),
-                    "b -> (b r2 r1)",
-                    r1=ref1_dim,
-                    r2=ref2_dim,
-                ),
-                "proba": probas.flatten(),
-                "rpos1": repeat(
-                    np.arange(-self.ext1_up, self.ext1_down + 1),
-                    "r1 -> (b r2 r1)",
-                    b=batch_size,
-                    r2=ref2_dim,
-                ),
-                "rpos2": repeat(
-                    np.arange(-self.ext2_up, self.ext2_down + 1),
-                    "r2 -> (b r2 r1)",
-                    b=batch_size,
-                    r1=ref1_dim,
-                ),
-            }
-        )
+        df = pd.DataFrame({
+            "sample_idx": repeat(
+                np.arange(batch_size),
+                "b -> (b r2 r1)",
+                r1=ref1_dim,
+                r2=ref2_dim,
+            ),
+            "proba": probas.flatten(),
+            "rpos1": repeat(
+                np.arange(-self.ext1_up, self.ext1_down + 1),
+                "r1 -> (b r2 r1)",
+                b=batch_size,
+                r2=ref2_dim,
+            ),
+            "rpos2": repeat(
+                np.arange(-self.ext2_up, self.ext2_down + 1),
+                "r2 -> (b r2 r1)",
+                b=batch_size,
+                r1=ref1_dim,
+            ),
+        })
         return df
 
     def state_dict(self) -> dict:
@@ -1214,17 +1199,15 @@ class SGDClassifier(MyModelAbstract):
         if label is not None:
             observation = (
                 rearrange(
-                    torch.stack(
-                        [
-                            ob[
-                                c2 - self.ext2_up : c2 + self.ext2_down + 1,
-                                c1 - self.ext1_up : c1 + self.ext1_down + 1,
-                            ]
-                            for ob, c1, c2 in zip(
-                                label["observation"], label["cut1"], label["cut2"]
-                            )
+                    torch.stack([
+                        ob[
+                            c2 - self.ext2_up : c2 + self.ext2_down + 1,
+                            c1 - self.ext1_up : c1 + self.ext1_down + 1,
                         ]
-                    ),
+                        for ob, c1, c2 in zip(
+                            label["observation"], label["cut1"], label["cut2"]
+                        )
+                    ]),
                     "b r2 r1 -> b (r2 r1)",
                 )
                 .cpu()

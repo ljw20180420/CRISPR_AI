@@ -28,6 +28,7 @@ class inDelphi(MyModelAbstract, nn.Module):
         self,
         max_del_size: int,
         mid_dim: int,
+        **kwargs,
     ) -> None:
         """inDelphi paramters.
 
@@ -87,9 +88,7 @@ class inDelphi(MyModelAbstract, nn.Module):
                 device=self.device,
             ).scatter_add(
                 dim=1, index=input["mh_del_len"].to(self.device) - 1, src=mh_weight
-            )[
-                :, :-1
-            ]
+            )[:, :-1]
             + mhless_weight
         )
 
@@ -211,9 +210,9 @@ class inDelphi(MyModelAbstract, nn.Module):
                     mh_mh_len + 1
                 )
             )
-            rpos2_mh = np.concatenate(
-                [np.arange(rt, rt - ml - 1, -1) for rt, ml in zip(rightest, mh_mh_len)]
-            )
+            rpos2_mh = np.concatenate([
+                np.arange(rt, rt - ml - 1, -1) for rt, ml in zip(rightest, mh_mh_len)
+            ])
             rpos1_mh = rpos2_mh - mh_del_len.repeat(mh_mh_len + 1)
             rpos1s.append(rpos1_mh)
             rpos2s.append(rpos2_mh)
@@ -224,30 +223,28 @@ class inDelphi(MyModelAbstract, nn.Module):
                 ).repeat(np.arange(2, max_del_size + 2))
             )
             rpos1s.append(
-                np.concatenate(
-                    [np.arange(-DEL_SIZE, 1) for DEL_SIZE in range(1, max_del_size + 1)]
-                )
+                np.concatenate([
+                    np.arange(-DEL_SIZE, 1) for DEL_SIZE in range(1, max_del_size + 1)
+                ])
             )
             rpos2s.append(
-                np.concatenate(
-                    [
-                        np.arange(0, DEL_SIZE + 1)
-                        for DEL_SIZE in range(1, max_del_size + 1)
-                    ]
-                )
+                np.concatenate([
+                    np.arange(0, DEL_SIZE + 1)
+                    for DEL_SIZE in range(1, max_del_size + 1)
+                ])
             )
             random_inss.append(
                 np.array([""] * (len(probas[-1]) + len(probas[-2])), dtype="1U")
             )
             probas.append(insert_1bp_distri * insert_probability)
             tr2 = example["ref2"][example["cut2"] - 1]
-            rpos2_ins = np.array(
-                [-1 if base == tr2 else 0 for base in ["A", "C", "G", "T"]]
-            )
+            rpos2_ins = np.array([
+                -1 if base == tr2 else 0 for base in ["A", "C", "G", "T"]
+            ])
             tr1 = example["ref1"][example["cut1"]]
-            rpos1_ins = np.array(
-                [1 if base == tr1 else 0 for base in ["A", "C", "G", "T"]]
-            )
+            rpos1_ins = np.array([
+                1 if base == tr1 else 0 for base in ["A", "C", "G", "T"]
+            ])
             rpos1_ins = np.minimum(rpos1_ins, 1 + rpos2_ins)
             rpos1s.append(rpos1_ins)
             rpos2s.append(rpos2_ins)
@@ -265,15 +262,13 @@ class inDelphi(MyModelAbstract, nn.Module):
             )
 
         df = (
-            pd.DataFrame(
-                {
-                    "sample_idx": sample_idxs,
-                    "proba": np.concatenate(probas, axis=0),
-                    "rpos1": np.concatenate(rpos1s, axis=0),
-                    "rpos2": np.concatenate(rpos2s, axis=0),
-                    "random_ins": np.concatenate(random_inss, axis=0),
-                }
-            )
+            pd.DataFrame({
+                "sample_idx": sample_idxs,
+                "proba": np.concatenate(probas, axis=0),
+                "rpos1": np.concatenate(rpos1s, axis=0),
+                "rpos2": np.concatenate(rpos2s, axis=0),
+                "random_ins": np.concatenate(random_inss, axis=0),
+            })
             .groupby(by=["sample_idx", "rpos1", "rpos2", "random_ins"])["proba"]
             .sum()
             .reset_index()

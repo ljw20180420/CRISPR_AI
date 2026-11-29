@@ -23,6 +23,7 @@ class FOREcasT(MyModelAbstract, nn.Module):
         max_del_size: int,
         reg_const: float,
         i1_reg_const: float,
+        **kwargs,
     ) -> None:
         """FOREcasT arguments.
 
@@ -34,9 +35,9 @@ class FOREcasT(MyModelAbstract, nn.Module):
         super().__init__()
 
         self.data_collator = DataCollator(max_del_size=max_del_size)
-        is_delete = torch.tensor(
-            ["I" not in label for label in self._get_feature_label()]
-        )
+        is_delete = torch.tensor([
+            "I" not in label for label in self._get_feature_label()
+        ])
         self.register_buffer(
             "reg_coff",
             (is_delete * reg_const + ~is_delete * i1_reg_const),
@@ -292,17 +293,13 @@ class FOREcasT(MyModelAbstract, nn.Module):
             ],
             axis=1,
         )
-        df = pd.DataFrame(
-            {
-                "sample_idx": repeat(
-                    np.arange(batch_size), "b -> (b f)", f=feature_size
-                ),
-                "proba": probas.flatten(),
-                "rpos1": rpos1s.flatten(),
-                "rpos2": rpos2s.flatten(),
-                "random_ins": random_ins.flatten(),
-            }
-        )
+        df = pd.DataFrame({
+            "sample_idx": repeat(np.arange(batch_size), "b -> (b f)", f=feature_size),
+            "proba": probas.flatten(),
+            "rpos1": rpos1s.flatten(),
+            "rpos2": rpos2s.flatten(),
+            "random_ins": random_ins.flatten(),
+        })
         return df
 
     @classmethod

@@ -8,7 +8,7 @@ import sh
 os.chdir(os.fspath(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, os.getcwd())
 
-from cas12 import align, config, download, predict, train
+from cas12 import align, config, download, train
 
 if __name__ == "__main__":
     cfg = config.cas12()
@@ -33,7 +33,10 @@ if __name__ == "__main__":
     train.train_model(cfg, "CRIfuser", "AsCpf1")
     train.train_model(cfg, "CRIfuser", "LbCpf1")
 
-    # train.display_predict(cfg)
+    # for model_name in cfg["train"]["models"]:
+    #     train.display_predict(cfg, model_name)
+
+    # train.display_predict(cfg, model_name="CRIfuser")
 
     # train.compare_models(cfg)
 

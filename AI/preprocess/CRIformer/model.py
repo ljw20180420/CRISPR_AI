@@ -31,6 +31,7 @@ class CRIformer(MyModelAbstract, nn.Module):
         intermediate_size: int,
         hidden_dropout_prob: float,
         attention_probs_dropout_prob: float,
+        **kwargs,
     ) -> None:
         """CRIformer parameters.
 
@@ -100,17 +101,15 @@ class CRIformer(MyModelAbstract, nn.Module):
             ).last_hidden_state[:, -1, :]
         )
         if label is not None:
-            observation = torch.stack(
-                [
-                    ob[
-                        c2 - self.ext2_up : c2 + self.ext2_down + 1,
-                        c1 - self.ext1_up : c1 + self.ext1_down + 1,
-                    ]
-                    for ob, c1, c2 in zip(
-                        label["observation"], label["cut1"], label["cut2"]
-                    )
+            observation = torch.stack([
+                ob[
+                    c2 - self.ext2_up : c2 + self.ext2_down + 1,
+                    c1 - self.ext1_up : c1 + self.ext1_down + 1,
                 ]
-            ).to(self.device)
+                for ob, c1, c2 in zip(
+                    label["observation"], label["cut1"], label["cut2"]
+                )
+            ]).to(self.device)
             # negative log likelihood
             loss, loss_num = self.loss_fun(
                 logit,
@@ -143,29 +142,27 @@ class CRIformer(MyModelAbstract, nn.Module):
         batch_size = probas.shape[0]
         ref1_dim = self.ext1_up + self.ext1_down + 1
         ref2_dim = self.ext2_up + self.ext2_down + 1
-        df = pd.DataFrame(
-            {
-                "sample_idx": repeat(
-                    np.arange(batch_size),
-                    "b -> (b r2 r1)",
-                    r1=ref1_dim,
-                    r2=ref2_dim,
-                ),
-                "proba": probas.flatten(),
-                "rpos1": repeat(
-                    np.arange(-self.ext1_up, self.ext1_down + 1),
-                    "r1 -> (b r2 r1)",
-                    b=batch_size,
-                    r2=ref2_dim,
-                ),
-                "rpos2": repeat(
-                    np.arange(-self.ext2_up, self.ext2_down + 1),
-                    "r2 -> (b r2 r1)",
-                    b=batch_size,
-                    r1=ref1_dim,
-                ),
-            }
-        )
+        df = pd.DataFrame({
+            "sample_idx": repeat(
+                np.arange(batch_size),
+                "b -> (b r2 r1)",
+                r1=ref1_dim,
+                r2=ref2_dim,
+            ),
+            "proba": probas.flatten(),
+            "rpos1": repeat(
+                np.arange(-self.ext1_up, self.ext1_down + 1),
+                "r1 -> (b r2 r1)",
+                b=batch_size,
+                r2=ref2_dim,
+            ),
+            "rpos2": repeat(
+                np.arange(-self.ext2_up, self.ext2_down + 1),
+                "r2 -> (b r2 r1)",
+                b=batch_size,
+                r1=ref1_dim,
+            ),
+        })
         return df
 
     @classmethod

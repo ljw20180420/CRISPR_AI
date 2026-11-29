@@ -51,6 +51,7 @@ class CRIfuser(MyModelAbstract, nn.Module):
         eval_output_step: int,
         eval_output_batch_size: int,
         autocast: bool,
+        **kwargs,
     ) -> None:
         """CRIfuser arguments.
 

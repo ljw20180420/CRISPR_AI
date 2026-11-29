@@ -527,7 +527,7 @@ def inference_model(
     return pd.concat(dfs).reset_index(drop=True)
 
 
-def display_predict(cfg: dict):
+def display_predict(cfg: dict, model_name: str):
     ext1_up = cfg["inference"]["ext1_up"]
     ext1_down = cfg["inference"]["ext1_down"]
     ext2_up = cfg["inference"]["ext2_up"]
@@ -548,66 +548,65 @@ def display_predict(cfg: dict):
                 cuts.append(cut)
 
             infer_df = pd.DataFrame({"ref": refs, "cut": cuts})
-            for model_name in cfg["train"]["models"]:
-                for metric_name in cfg["train"]["metrics"]:
-                    infer_out = inference_model(
-                        cfg, model_name, data_name, metric_name, infer_df
+            for metric_name in cfg["train"]["metrics"]:
+                infer_out = inference_model(
+                    cfg, model_name, data_name, metric_name, infer_df
+                )
+                for idx in range(len(infer_df)):
+                    proba = (
+                        infer_out.query("sample_idx == @idx")
+                        .pivot_table(
+                            values="proba",
+                            index="rpos2",
+                            columns="rpos1",
+                            fill_value=0,
+                        )
+                        .reindex(
+                            index=range(-ext2_up, ext2_down),
+                            columns=range(-ext1_up, ext1_down),
+                            fill_value=0,
+                        )
+                        .to_numpy()
                     )
-                    for idx in range(len(infer_df)):
-                        proba = (
-                            infer_out.query("sample_idx == @idx")
-                            .pivot_table(
-                                values="proba",
-                                index="rpos2",
-                                columns="rpos1",
-                                fill_value=0,
-                            )
-                            .reindex(
-                                index=range(-ext2_up, ext2_down),
-                                columns=range(-ext1_up, ext1_down),
-                                fill_value=0,
-                            )
-                            .to_numpy()
-                        )
 
-                        fig = px.imshow(
-                            img=proba,
-                            x=list(range(-ext1_up, ext1_down)),
-                            y=list(range(-ext2_up, ext2_down)),
-                            aspect="equal",
-                            text_auto=True,
-                        )
+                    fig = px.imshow(
+                        img=proba,
+                        x=list(range(-ext1_up, ext1_down)),
+                        y=list(range(-ext2_up, ext2_down)),
+                        aspect="equal",
+                        text_auto=True,
+                    )
 
-                        (cfg["output_dir"] / "draws" / "predicts").mkdir(
-                            exist_ok=True, parents=True
-                        )
-                        fig.write_image(
-                            cfg["output_dir"]
-                            / "draws"
-                            / "predicts"
-                            / f"{data_name}_{split}_{model_name}_{metric_name}_{idx}.pdf"
-                        )
-
-                    sh.pdfunite(
-                        *[
-                            cfg["output_dir"]
-                            / "draws"
-                            / "predicts"
-                            / f"{data_name}_{split}_{model_name}_{metric_name}_{idx}.pdf"
-                            for idx in range(len(infer_df))
-                        ],
+                    (cfg["output_dir"] / "draws" / "predicts").mkdir(
+                        exist_ok=True, parents=True
+                    )
+                    fig.write_image(
                         cfg["output_dir"]
                         / "draws"
                         / "predicts"
-                        / f"{data_name}_{split}_{model_name}_{metric_name}.pdf",
+                        / f"{data_name}_{split}_{model_name}_{metric_name}_{idx}.pdf"
                     )
-                    for idx in range(len(infer_df)):
-                        (
-                            cfg["output_dir"]
-                            / "draws"
-                            / "predicts"
-                            / f"{data_name}_{split}_{model_name}_{metric_name}_{idx}.pdf"
-                        ).unlink()
+
+                sh.pdfunite(
+                    *[
+                        cfg["output_dir"]
+                        / "draws"
+                        / "predicts"
+                        / f"{data_name}_{split}_{model_name}_{metric_name}_{idx}.pdf"
+                        for idx in range(len(infer_df))
+                    ],
+                    cfg["output_dir"]
+                    / "draws"
+                    / "predicts"
+                    / f"{data_name}_{split}_{model_name}_{metric_name}.pdf",
+                )
+                for idx in range(len(infer_df)):
+                    (
+                        cfg["output_dir"]
+                        / "draws"
+                        / "predicts"
+                        / f"{data_name}_{split}_{model_name}_{metric_name}_{idx}.pdf"
+                    ).unlink()
 
 
 def compare_models(cfg: dict):

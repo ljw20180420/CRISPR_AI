@@ -24,6 +24,7 @@ class Lindel(MyModelAbstract, nn.Module):
         mh_len: int,
         reg_mode: Literal["l2", "l1"],
         reg_const: float,
+        **kwargs,
     ) -> None:
         """Lindel parameters
 
@@ -216,19 +217,17 @@ class Lindel(MyModelAbstract, nn.Module):
             ],
             axis=1,
         )
-        df = pd.DataFrame(
-            {
-                "sample_idx": repeat(
-                    np.arange(batch_size),
-                    "b -> (b f)",
-                    f=feature_size,
-                ),
-                "proba": probas.flatten(),
-                "rpos1": rpos1s.flatten(),
-                "rpos2": rpos2s.flatten(),
-                "random_ins": random_ins.flatten(),
-            }
-        )
+        df = pd.DataFrame({
+            "sample_idx": repeat(
+                np.arange(batch_size),
+                "b -> (b f)",
+                f=feature_size,
+            ),
+            "proba": probas.flatten(),
+            "rpos1": rpos1s.flatten(),
+            "rpos2": rpos2s.flatten(),
+            "random_ins": random_ins.flatten(),
+        })
 
         return df
 
