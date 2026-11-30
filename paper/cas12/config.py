@@ -1,5 +1,20 @@
 import os
 import pathlib
+import sys
+from typing import Literal
+
+
+class Logger:
+    def __init__(self, file: os.PathLike, flag: Literal["w", "a"]) -> None:
+        self.file = pathlib.Path(os.fspath(file))
+        if self.file.exists():
+            print(f"WARNING: {self.file} exists", file=sys.stderr)
+        self.flag = flag
+
+    def __call__(self, content: str) -> None:
+        with open(self.file, self.flag) as fd:
+            fd.write(content)
+            fd.flush()
 
 
 def cas12() -> dict:
@@ -36,7 +51,7 @@ def cas12() -> dict:
         "train": {
             "trial_name": "revise",
             "batch_size": 100,
-            "num_epochs": 33,
+            "num_epochs": 63,
             "last_epoch": -1,
             "clip_value": 1.0,
             "device": "cuda",

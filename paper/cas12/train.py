@@ -22,6 +22,8 @@ from AI.preprocess.FOREcasT.model import FOREcasT
 from AI.preprocess.inDelphi.model import inDelphi
 from AI.preprocess.Lindel.model import Lindel
 
+from . import config
+
 
 def get_dataset(cfg: dict, data_name: str) -> datasets.Dataset:
     df_ref = pd.read_csv(
@@ -316,6 +318,10 @@ def train_model(cfg: dict, model_name: str, data_name: str) -> None:
         collate_fn=lambda examples: examples,
     )
 
+    logger = config.Logger(
+        file=cfg["output_dir"] / "trains" / model_name / data_name / "info.log",
+        flag="a",
+    )
     expand_data_fold = cfg["train"]["models"][model_name]["expand_data_fold"]
     accumulate_steps = cfg["train"]["models"][model_name]["accumulate_steps"]
     for epoch in tqdm(range(last_epoch + 1, cfg["train"]["num_epochs"])):
@@ -420,12 +426,8 @@ def train_model(cfg: dict, model_name: str, data_name: str) -> None:
         (cfg["output_dir"] / "trains" / model_name / data_name).mkdir(
             exist_ok=True, parents=True
         )
-        with open(
-            cfg["output_dir"] / "trains" / model_name / data_name / "info.log", "a"
-        ) as fd:
-            json.dump(loginfo, fd)
-            fd.write("\n")
-            fd.flush()
+
+        logger(f"{json.dumps(loginfo)}\n")
 
         # save
         (
@@ -609,7 +611,7 @@ def display_predict(cfg: dict, model_name: str):
                     ).unlink()
 
 
-def compare_models(cfg: dict):
+def load_training_log(cfg: dict) -> pd.DataFrame:
     df_slices = []
     for model_name in cfg["train"]["models"]:
         for data_name in cfg["train"]["datasets"]:
@@ -621,6 +623,12 @@ def compare_models(cfg: dict):
             df_slices.append(df_slice)
 
     df = pd.concat(df_slices, ignore_index=True)
+
+    return df
+
+
+def track_training(cfg: dict):
+    df = load_training_log(cfg)
     for data_name in cfg["train"]["datasets"]:
         df_slice = df.query("data_name == @data_name").reset_index(drop=True)
         for metric_name in cfg["train"]["metrics"]:
@@ -631,7 +639,32 @@ def compare_models(cfg: dict):
                 color="model_name",
             )
 
-            (cfg["output_dir"] / "draws").mkdir(exist_ok=True, parents=True)
+            (cfg["output_dir"] / "draws" / "tracks").mkdir(exist_ok=True, parents=True)
             fig.write_image(
-                cfg["output_dir"] / "draws" / f"{data_name}_{metric_name}.pdf"
+                cfg["output_dir"]
+                / "draws"
+                / "tracks"
+                / f"{data_name}_{metric_name}.pdf"
+            )
+
+
+def compare_best(cfg: dict):
+    df = load_training_log(cfg)
+    for data_name in cfg["train"]["datasets"]:
+        df_slice = df.query("data_name == @data_name").reset_index(drop=True)
+        for metric_name in cfg["train"]["metrics"]:
+            df_best = (
+                df_slice.groupby("model_name", as_index=False)[metric_name]
+                .min()
+                .sort_values(by=metric_name, ignore_index=True)
+            )
+            fig = px.bar(
+                df_best,
+                x="model_name",
+                y=metric_name,
+            )
+
+            (cfg["output_dir"] / "draws" / "bests").mkdir(exist_ok=True, parents=True)
+            fig.write_image(
+                cfg["output_dir"] / "draws" / "bests" / f"{data_name}_{metric_name}.pdf"
             )
