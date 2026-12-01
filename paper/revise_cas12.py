@@ -11,31 +11,30 @@ sys.path.insert(0, os.getcwd())
 from cas12 import align, config, download, train
 
 if __name__ == "__main__":
-    cfg = config.cas12()
+    cfg = config.cas12(**config.cli_parser(sys.argv[1:]))
 
-    # download.download_metadata(cfg)
-    # download.download_SRR(cfg)
-    # align.get_references(cfg)
-    # align.split_fastq_to_target_sites(cfg)
-    # align.collect_rearr_input(cfg)
-    # align.align_by_rearr(cfg)
+    # download.download_metadata(**cfg)
+    # download.download_SRR(**cfg)
 
-    # train.display_dataset(cfg)
+    # align.get_references(**cfg)
+    # align.split_fastq_to_target_sites(**cfg)
+    # align.collect_rearr_input(**cfg)
+    # align.align_by_rearr(**cfg)
+
+    # train.display_dataset(**cfg)
 
     # for model_name in cfg["train"]["models"]:
     #     for data_name in cfg["train"]["datasets"]:
-    #         train.train_model(cfg, model_name, data_name)
+    #         train.train_model(**cfg, model_name=model_name, data_name=data_name)
 
     # if (cfg["output_dir"] / "trains" / "CRIfuser").exists():
     #     sh.rm(r=cfg["output_dir"] / "trains" / "CRIfuser")
-    # train.train_model(cfg, "CRIfuser", "AsCpf1")
-    # train.train_model(cfg, "CRIfuser", "LbCpf1")
+    # for data_name in cfg["train"]["datasets"]:
+    #     train.train_model(**cfg, model_name="CRIfuser", data_name=data_name)
 
-    # for model_name in cfg["train"]["models"]:
-    #     train.display_predict(cfg, model_name)
+    for model_name in cfg["train"]["models"]:
+        train.display_predict(**cfg, model_name=model_name)
 
-    # train.display_predict(cfg, model_name="CRIfuser")
+    # train.track_training(**cfg)
 
-    train.track_training(cfg)
-
-    train.compare_best(cfg)
+    # train.compare_best(**cfg)

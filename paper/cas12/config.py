@@ -1,3 +1,4 @@
+import ast
 import os
 import pathlib
 import sys
@@ -17,8 +18,21 @@ class Logger:
             fd.flush()
 
 
-def cas12() -> dict:
-    return {
+def set_key_val(cfg: dict, key: str, val) -> dict:
+    scfg = cfg
+    kps = key.strip().split(".")
+    for idx, kp in enumerate(kps):
+        assert kp in scfg, "Unknown key"
+        if idx + 1 == len(kps):
+            scfg[kp] = val
+        else:
+            scfg = scfg[kp]
+
+    return cfg
+
+
+def cas12(**kwargs) -> dict:
+    cfg = {
         "output_dir": pathlib.Path(os.environ["HOME"])
         / "sdb1"
         / "CRISPR_AI"
@@ -28,7 +42,7 @@ def cas12() -> dict:
         "primer_file": "https://static-content.springer.com/esm/art%3A10.1038%2Fnbt.3620/MediaObjects/41587_2016_BFnbt3620_MOESM39_ESM.xlsx",
         "extend": 150,
         "short_extend": 30,
-        "2bit": pathlib.Path(os.environ["HOME"])
+        "twobit": pathlib.Path(os.environ["HOME"])
         / "sdb1"
         / "ucsc"
         / "hubs"
@@ -155,3 +169,25 @@ def cas12() -> dict:
             },
         },
     }
+
+    for key, val in kwargs.items():
+        cfg = set_key_val(cfg, key, val)
+
+    return cfg
+
+
+def smart_cast(val: str):
+    assert isinstance(val, str), "Not string"
+    try:
+        return ast.literal_eval(val.strip())
+    except (ValueError, SyntaxError):
+        return val
+
+
+def cli_parser(args: list[str]) -> dict:
+    kwargs = {}
+    for arg in args:
+        key, val = arg.strip().split("=")
+        kwargs[key.strip()] = smart_cast(val.strip())
+
+    return kwargs

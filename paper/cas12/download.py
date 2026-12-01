@@ -1,11 +1,12 @@
+import pathlib
 import sys
 
 import pandas as pd
 import sh
 
 
-def download_metadata(cfg: dict):
-    cfg["output_dir"].mkdir(exist_ok=True, parents=True)
+def download_metadata(output_dir: pathlib.Path, SRP: str, primer_file: str, **kwargs):
+    output_dir.mkdir(exist_ok=True, parents=True)
     esearch = sh.esearch.bake(
         _long_sep=" ",
         _long_prefix="-",
@@ -29,28 +30,28 @@ def download_metadata(cfg: dict):
             format="xml",
             _in=esearch(
                 db="sra",
-                query=cfg["SRP"],
+                query=SRP,
                 _piped=True,
                 _err=sys.stderr,
             ),
             _piped=True,
             _err=sys.stderr,
         ),
-        _out=cfg["output_dir"] / f"{cfg['SRP']}_metadata.tsv",
+        _out=output_dir / f"{SRP}_metadata.tsv",
         _err=sys.stderr,
     )
 
     sh.wget(
-        cfg["primer_file"],
-        directory_prefix=cfg["output_dir"],
+        primer_file,
+        directory_prefix=output_dir,
         _err=sys.stderr,
     )
 
 
-def load_meta(cfg: dict):
+def load_meta(output_dir: pathlib.Path, SRP: str):
     df_meta = (
         pd.read_csv(
-            cfg["output_dir"] / f"{cfg['SRP']}_metadata.tsv",
+            output_dir / f"{SRP}_metadata.tsv",
             sep="\t",
             names=[
                 "run",
@@ -90,14 +91,14 @@ def load_meta(cfg: dict):
     return df_meta
 
 
-def download_SRR(cfg: dict):
-    (cfg["output_dir"] / "fastqs").mkdir(exist_ok=True, parents=True)
-    df_meta = load_meta(cfg)
+def download_SRR(output_dir: pathlib.Path, SRP: str, **kwargs):
+    (output_dir / "fastqs").mkdir(exist_ok=True, parents=True)
+    df_meta = load_meta(output_dir, SRP)
     for SRR in df_meta["run"]:
         sh.fasterq_dump(
             SRR,
-            O=cfg["output_dir"] / "fastqs",
-            t=cfg["output_dir"] / "fastqs",
+            O=output_dir / "fastqs",
+            t=output_dir / "fastqs",
             p=True,
             _out=sys.stdout,
             _err=sys.stderr,

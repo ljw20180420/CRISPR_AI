@@ -1,4 +1,5 @@
 import json
+import pathlib
 from numbers import Number
 
 import datasets
@@ -25,20 +26,26 @@ from AI.preprocess.Lindel.model import Lindel
 from . import config
 
 
-def get_dataset(cfg: dict, data_name: str) -> datasets.Dataset:
+def get_dataset(
+    output_dir: pathlib.Path,
+    extend: int,
+    short_extend: int,
+    train: dict,
+    data_name: str,
+) -> datasets.Dataset:
     df_ref = pd.read_csv(
-        cfg["output_dir"] / "rearr.ref",
+        output_dir / "rearr.ref",
         header=None,
         names=["ref1_start", "ref1", "cut1", "cut2", "ref2", "ref2_end"],
         sep="\t",
     )
-    ref_len = cfg["extend"] + cfg["short_extend"]
+    ref_len = extend + short_extend
 
-    data_param = cfg["train"]["datasets"][data_name]
+    data_param = train["datasets"][data_name]
     df_alg = pd.DataFrame(
-        pd.read_csv(
-            cfg["output_dir"] / f"{data_name}.correct", header=None
-        ).values.reshape(-1, 3),
+        pd.read_csv(output_dir / f"{data_name}.correct", header=None).values.reshape(
+            -1, 3
+        ),
         columns=["header", "refline", "queryline"],
     )
     df_expand = (
@@ -188,13 +195,20 @@ def get_dataset(cfg: dict, data_name: str) -> datasets.Dataset:
     return ds
 
 
-def display_dataset(cfg: dict) -> None:
-    ext1_up = cfg["inference"]["ext1_up"]
-    ext1_down = cfg["inference"]["ext1_down"]
-    ext2_up = cfg["inference"]["ext2_up"]
-    ext2_down = cfg["inference"]["ext2_down"]
-    for data_name, data_param in cfg["train"]["datasets"].items():
-        ds = get_dataset(cfg, data_name)
+def display_dataset(
+    inference: dict,
+    train: dict,
+    output_dir: pathlib.Path,
+    extend: int,
+    short_extend: int,
+    **kwargs,
+) -> None:
+    ext1_up = inference["ext1_up"]
+    ext1_down = inference["ext1_down"]
+    ext2_up = inference["ext2_up"]
+    ext2_down = inference["ext2_down"]
+    for data_name, data_param in train["datasets"].items():
+        ds = get_dataset(output_dir, extend, short_extend, train, data_name)
         for split in ["train", "validation"]:
             for idx, example in enumerate(ds[split]):
                 ref1 = example["ref1"]
@@ -225,41 +239,38 @@ def display_dataset(cfg: dict) -> None:
                     aspect="equal",
                     text_auto=True,
                 )
-                (cfg["output_dir"] / "draws" / "datasets").mkdir(
-                    exist_ok=True, parents=True
-                )
+                (output_dir / "draws" / "datasets").mkdir(exist_ok=True, parents=True)
                 fig.write_image(
-                    cfg["output_dir"]
-                    / "draws"
-                    / "datasets"
-                    / f"{data_name}_{split}_{idx}.pdf"
+                    output_dir / "draws" / "datasets" / f"{data_name}_{split}_{idx}.pdf"
                 )
 
             sh.pdfunite(
                 *[
-                    cfg["output_dir"]
-                    / "draws"
-                    / "datasets"
-                    / f"{data_name}_{split}_{idx}.pdf"
+                    output_dir / "draws" / "datasets" / f"{data_name}_{split}_{idx}.pdf"
                     for idx in range(len(ds[split]))
                 ],
-                cfg["output_dir"] / "draws" / "datasets" / f"{data_name}_{split}.pdf",
+                output_dir / "draws" / "datasets" / f"{data_name}_{split}.pdf",
             )
             for idx in range(len(ds[split])):
                 (
-                    cfg["output_dir"]
-                    / "draws"
-                    / "datasets"
-                    / f"{data_name}_{split}_{idx}.pdf"
+                    output_dir / "draws" / "datasets" / f"{data_name}_{split}_{idx}.pdf"
                 ).unlink()
 
 
-def train_model(cfg: dict, model_name: str, data_name: str) -> None:
+def train_model(
+    train: dict,
+    output_dir: pathlib.Path,
+    extend: int,
+    short_extend: int,
+    model_name: str,
+    data_name: str,
+    **kwargs,
+) -> None:
     checkpoint = None
     last_epoch = -1
-    for epoch in range(cfg["train"]["num_epochs"] - 1, -1, -1):
+    for epoch in range(train["num_epochs"] - 1, -1, -1):
         pt_path = (
-            cfg["output_dir"]
+            output_dir
             / "trains"
             / model_name
             / data_name
@@ -274,57 +285,55 @@ def train_model(cfg: dict, model_name: str, data_name: str) -> None:
             last_epoch = epoch
             break
 
-    my_generator = MyGenerator(**cfg["train"]["generator"])
+    my_generator = MyGenerator(**train["generator"])
     if checkpoint is not None:
         my_generator.load_state_dict(checkpoint["generator"])
 
-    model = eval(model_name)(**cfg["train"]["models"][model_name])
+    model = eval(model_name)(**train["models"][model_name])
     # Move model to the device before setup optimizer because some optimizers like Adagrad use device information.
-    setattr(model, "device", cfg["train"]["device"])
+    setattr(model, "device", train["device"])
     model.to(model.device)
     if checkpoint is not None:
         model.load_state_dict(checkpoint["model"])
     else:
-        my_initializer = MyInitializer(**cfg["train"]["initializer"])
+        my_initializer = MyInitializer(**train["initializer"])
         if hasattr(model, "my_initialize_model"):
             model.my_initialize_model(my_initializer, my_generator)
         else:
             my_initializer(model, my_generator)
 
     if isinstance(model, torch.nn.Module):
-        my_optimizer = MyOptimizer(**cfg["train"]["optimizer"])
+        my_optimizer = MyOptimizer(**train["optimizer"])
         my_optimizer(model)
-        my_lr_scheduler = MyLrScheduler(**cfg["train"]["lr_scheduler"])
+        my_lr_scheduler = MyLrScheduler(**train["lr_scheduler"])
         my_lr_scheduler(my_optimizer)
         if checkpoint is not None:
             my_optimizer.load_state_dict(checkpoint["optimizer"])
             my_lr_scheduler.load_state_dict(checkpoint["lr_scheduler"])
 
-    metrics = {
-        name: eval(name)(**param) for name, param in cfg["train"]["metrics"].items()
-    }
+    metrics = {name: eval(name)(**param) for name, param in train["metrics"].items()}
 
-    dataset = get_dataset(cfg, data_name)
+    dataset = get_dataset(output_dir, extend, short_extend, train, data_name)
     train_dataloader = torch.utils.data.DataLoader(
         dataset=dataset["train"],
-        batch_size=cfg["train"]["batch_size"],
+        batch_size=train["batch_size"],
         collate_fn=lambda examples: examples,
         shuffle=True,
         generator=my_generator.torch_c_rng,
     )
     eval_dataloader = torch.utils.data.DataLoader(
         dataset=dataset["validation"],
-        batch_size=cfg["train"]["batch_size"],
+        batch_size=train["batch_size"],
         collate_fn=lambda examples: examples,
     )
 
     logger = config.Logger(
-        file=cfg["output_dir"] / "trains" / model_name / data_name / "info.log",
+        file=output_dir / "trains" / model_name / data_name / "info.log",
         flag="a",
     )
-    expand_data_fold = cfg["train"]["models"][model_name]["expand_data_fold"]
-    accumulate_steps = cfg["train"]["models"][model_name]["accumulate_steps"]
-    for epoch in tqdm(range(last_epoch + 1, cfg["train"]["num_epochs"])):
+    expand_data_fold = train["models"][model_name]["expand_data_fold"]
+    accumulate_steps = train["models"][model_name]["accumulate_steps"]
+    for epoch in tqdm(range(last_epoch + 1, train["num_epochs"])):
         # train
         model.train()
         model.zero_grad()  # optimizer.zero_grad() is different when multiple models share a common optimizer
@@ -351,7 +360,7 @@ def train_model(cfg: dict, model_name: str, data_name: str) -> None:
                 ):
                     grad_norm += torch.nn.utils.clip_grad_norm_(
                         parameters=model.parameters(),
-                        max_norm=cfg["train"]["clip_value"],
+                        max_norm=train["clip_value"],
                     ).item()
                     my_optimizer.step()
                     model.zero_grad()
@@ -423,20 +432,16 @@ def train_model(cfg: dict, model_name: str, data_name: str) -> None:
             loginfo["learning_rate"] = my_lr_scheduler.get_last_lr()[0]
             my_lr_scheduler.step(eval_loss / eval_loss_num)
 
-        (cfg["output_dir"] / "trains" / model_name / data_name).mkdir(
+        (output_dir / "trains" / model_name / data_name).mkdir(
             exist_ok=True, parents=True
         )
 
         logger(f"{json.dumps(loginfo)}\n")
 
         # save
-        (
-            cfg["output_dir"]
-            / "trains"
-            / model_name
-            / data_name
-            / f"checkpoint-{epoch}"
-        ).mkdir(exist_ok=True, parents=True)
+        (output_dir / "trains" / model_name / data_name / f"checkpoint-{epoch}").mkdir(
+            exist_ok=True, parents=True
+        )
 
         checkpoint = {
             "model": model.state_dict(),
@@ -450,7 +455,7 @@ def train_model(cfg: dict, model_name: str, data_name: str) -> None:
 
         torch.save(
             obj=checkpoint,
-            f=cfg["output_dir"]
+            f=output_dir
             / "trains"
             / model_name
             / data_name
@@ -461,30 +466,35 @@ def train_model(cfg: dict, model_name: str, data_name: str) -> None:
 
 @torch.no_grad()
 def inference_model(
-    cfg: dict, model_name: str, data_name: str, metric_name: str, infer_df: pd.DataFrame
+    inference: dict,
+    output_dir: pathlib.Path,
+    train: dict,
+    model_name: str,
+    data_name: str,
+    metric_name: str,
+    infer_df: pd.DataFrame,
 ) -> pd.DataFrame:
     ext_up = max(
-        cfg["inference"]["ext1_up"],
-        cfg["inference"]["ext2_up"],
-        cfg["inference"]["max_del_size"] + max(2, 3),
+        inference["ext1_up"],
+        inference["ext2_up"],
+        inference["max_del_size"] + max(2, 3),
     )
     ext_down = max(
-        cfg["inference"]["ext1_down"],
-        cfg["inference"]["ext2_down"],
-        cfg["inference"]["max_del_size"] + max(2, 3),
+        inference["ext1_down"],
+        inference["ext2_down"],
+        inference["max_del_size"] + max(2, 3),
     )
 
     df_info = pd.read_json(
-        cfg["output_dir"] / "trains" / model_name / data_name / "info.log",
+        output_dir / "trains" / model_name / data_name / "info.log",
         lines=True,
     )
-    for metric_name in cfg["train"]["metrics"]:
-        best_epoch = df_info[metric_name].idxmin()
+    best_epoch = df_info[metric_name].idxmin()
 
-    model = eval(model_name)(**cfg["train"]["models"][model_name])
-    my_generator = MyGenerator(**cfg["train"]["generator"])
+    model = eval(model_name)(**train["models"][model_name])
+    my_generator = MyGenerator(**train["generator"])
     checkpoint = torch.load(
-        cfg["output_dir"]
+        output_dir
         / "trains"
         / model_name
         / data_name
@@ -494,7 +504,7 @@ def inference_model(
     )
     model.load_state_dict(checkpoint["model"])
     my_generator.load_state_dict(checkpoint["generator"])
-    setattr(model, "device", cfg["train"]["device"])
+    setattr(model, "device", train["device"])
     if isinstance(model, torch.nn.Module):
         model.to(model.device)
         model.eval()
@@ -512,7 +522,7 @@ def inference_model(
 
     inference_dataloader = torch.utils.data.DataLoader(
         dataset=datasets.Dataset.from_pandas(infer_df),
-        batch_size=cfg["train"]["batch_size"],
+        batch_size=train["batch_size"],
         collate_fn=lambda examples: examples,
     )
 
@@ -529,13 +539,21 @@ def inference_model(
     return pd.concat(dfs).reset_index(drop=True)
 
 
-def display_predict(cfg: dict, model_name: str):
-    ext1_up = cfg["inference"]["ext1_up"]
-    ext1_down = cfg["inference"]["ext1_down"]
-    ext2_up = cfg["inference"]["ext2_up"]
-    ext2_down = cfg["inference"]["ext2_down"]
-    for data_name in cfg["train"]["datasets"]:
-        ds = get_dataset(cfg, data_name)
+def display_predict(
+    inference: dict,
+    train: dict,
+    output_dir: pathlib.Path,
+    extend: int,
+    short_extend: int,
+    model_name: str,
+    **kwargs,
+):
+    ext1_up = inference["ext1_up"]
+    ext1_down = inference["ext1_down"]
+    ext2_up = inference["ext2_up"]
+    ext2_down = inference["ext2_down"]
+    for data_name in train["datasets"]:
+        ds = get_dataset(output_dir, extend, short_extend, train, data_name)
         for split in ["train", "validation"]:
             refs = []
             cuts = []
@@ -550,9 +568,15 @@ def display_predict(cfg: dict, model_name: str):
                 cuts.append(cut)
 
             infer_df = pd.DataFrame({"ref": refs, "cut": cuts})
-            for metric_name in cfg["train"]["metrics"]:
+            for metric_name in train["metrics"]:
                 infer_out = inference_model(
-                    cfg, model_name, data_name, metric_name, infer_df
+                    inference,
+                    output_dir,
+                    train,
+                    model_name,
+                    data_name,
+                    metric_name,
+                    infer_df,
                 )
                 for idx in range(len(infer_df)):
                     proba = (
@@ -579,11 +603,11 @@ def display_predict(cfg: dict, model_name: str):
                         text_auto=True,
                     )
 
-                    (cfg["output_dir"] / "draws" / "predicts").mkdir(
+                    (output_dir / "draws" / "predicts").mkdir(
                         exist_ok=True, parents=True
                     )
                     fig.write_image(
-                        cfg["output_dir"]
+                        output_dir
                         / "draws"
                         / "predicts"
                         / f"{data_name}_{split}_{model_name}_{metric_name}_{idx}.pdf"
@@ -591,32 +615,32 @@ def display_predict(cfg: dict, model_name: str):
 
                 sh.pdfunite(
                     *[
-                        cfg["output_dir"]
+                        output_dir
                         / "draws"
                         / "predicts"
                         / f"{data_name}_{split}_{model_name}_{metric_name}_{idx}.pdf"
                         for idx in range(len(infer_df))
                     ],
-                    cfg["output_dir"]
+                    output_dir
                     / "draws"
                     / "predicts"
                     / f"{data_name}_{split}_{model_name}_{metric_name}.pdf",
                 )
                 for idx in range(len(infer_df)):
                     (
-                        cfg["output_dir"]
+                        output_dir
                         / "draws"
                         / "predicts"
                         / f"{data_name}_{split}_{model_name}_{metric_name}_{idx}.pdf"
                     ).unlink()
 
 
-def load_training_log(cfg: dict) -> pd.DataFrame:
+def load_training_log(train: dict, output_dir: pathlib.Path) -> pd.DataFrame:
     df_slices = []
-    for model_name in cfg["train"]["models"]:
-        for data_name in cfg["train"]["datasets"]:
+    for model_name in train["models"]:
+        for data_name in train["datasets"]:
             df_slice = pd.read_json(
-                cfg["output_dir"] / "trains" / model_name / data_name / "info.log",
+                output_dir / "trains" / model_name / data_name / "info.log",
                 lines=True,
             ).assign(model_name=model_name, data_name=data_name)
 
@@ -627,11 +651,11 @@ def load_training_log(cfg: dict) -> pd.DataFrame:
     return df
 
 
-def track_training(cfg: dict):
-    df = load_training_log(cfg)
-    for data_name in cfg["train"]["datasets"]:
+def track_training(train: dict, output_dir: pathlib.Path, **kwargs):
+    df = load_training_log(train, output_dir)
+    for data_name in train["datasets"]:
         df_slice = df.query("data_name == @data_name").reset_index(drop=True)
-        for metric_name in cfg["train"]["metrics"]:
+        for metric_name in train["metrics"]:
             fig = px.line(
                 df_slice,
                 x="epoch",
@@ -639,20 +663,17 @@ def track_training(cfg: dict):
                 color="model_name",
             )
 
-            (cfg["output_dir"] / "draws" / "tracks").mkdir(exist_ok=True, parents=True)
+            (output_dir / "draws" / "tracks").mkdir(exist_ok=True, parents=True)
             fig.write_image(
-                cfg["output_dir"]
-                / "draws"
-                / "tracks"
-                / f"{data_name}_{metric_name}.pdf"
+                output_dir / "draws" / "tracks" / f"{data_name}_{metric_name}.pdf"
             )
 
 
-def compare_best(cfg: dict):
-    df = load_training_log(cfg)
-    for data_name in cfg["train"]["datasets"]:
+def compare_best(train: dict, output_dir: pathlib.Path, **kwargs):
+    df = load_training_log(train, output_dir)
+    for data_name in train["datasets"]:
         df_slice = df.query("data_name == @data_name").reset_index(drop=True)
-        for metric_name in cfg["train"]["metrics"]:
+        for metric_name in train["metrics"]:
             df_best = (
                 df_slice.groupby("model_name", as_index=False)[metric_name]
                 .min()
@@ -664,7 +685,7 @@ def compare_best(cfg: dict):
                 y=metric_name,
             )
 
-            (cfg["output_dir"] / "draws" / "bests").mkdir(exist_ok=True, parents=True)
+            (output_dir / "draws" / "bests").mkdir(exist_ok=True, parents=True)
             fig.write_image(
-                cfg["output_dir"] / "draws" / "bests" / f"{data_name}_{metric_name}.pdf"
+                output_dir / "draws" / "bests" / f"{data_name}_{metric_name}.pdf"
             )

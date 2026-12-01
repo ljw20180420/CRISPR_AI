@@ -11,11 +11,14 @@ from Bio.Seq import Seq
 from .download import load_meta
 
 
-def get_references(cfg: dict) -> None:
-    primer_file = (
-        cfg["output_dir"]
-        / pathlib.Path(cfg["primer_file"].removeprefix("https://")).name
-    )
+def get_references(
+    output_dir: pathlib.Path,
+    primer_file: str,
+    twobit: pathlib.Path,
+    extend: int,
+    **kwargs,
+) -> None:
+    primer_file = output_dir / pathlib.Path(primer_file.removeprefix("https://")).name
     df = pd.read_excel(primer_file, header=None)
     df_predict = (
         df.loc[32:107]
@@ -90,7 +93,7 @@ def get_references(cfg: dict) -> None:
 
     refs = []
     PAM_sgRNAs = []
-    with py2bit.open(os.fspath(cfg["2bit"])) as tb:
+    with py2bit.open(os.fspath(twobit)) as tb:
         for chrom, start, end, cut, strand in zip(
             df_site["chrom"],
             df_site["start"],
@@ -98,7 +101,7 @@ def get_references(cfg: dict) -> None:
             df_site["cut"],
             df_site["strand"],
         ):
-            ref = tb.sequence(chrom, cut - cfg["extend"], cut + cfg["extend"])
+            ref = tb.sequence(chrom, cut - extend, cut + extend)
 
             PAM_sgRNA = tb.sequence(chrom, start, end)
             if strand == "-":
@@ -110,7 +113,7 @@ def get_references(cfg: dict) -> None:
     df_site["ref"] = refs
     df_site["PAM_sgRNA"] = PAM_sgRNAs
 
-    df_site.to_csv(cfg["output_dir"] / "target_sites.csv", index=False)
+    df_site.to_csv(output_dir / "target_sites.csv", index=False)
 
 
 def load_fastq(fastq_file: os.PathLike) -> pd.DataFrame:
@@ -120,12 +123,12 @@ def load_fastq(fastq_file: os.PathLike) -> pd.DataFrame:
     )
 
 
-def split_fastq_to_target_sites(cfg: dict) -> None:
-    df_site = pd.read_csv(cfg["output_dir"] / "target_sites.csv", header=0)
+def split_fastq_to_target_sites(output_dir: pathlib.Path, SRP: str, **kwargs) -> None:
+    df_site = pd.read_csv(output_dir / "target_sites.csv", header=0)
     for site in df_site["site"]:
-        (cfg["output_dir"] / "sites" / site).mkdir(exist_ok=True, parents=True)
+        (output_dir / "sites" / site).mkdir(exist_ok=True, parents=True)
 
-    df_meta = load_meta(cfg)
+    df_meta = load_meta(output_dir, SRP)
     for SRR, assay_site_cell in zip(df_meta["run"], df_meta["assay_site_cell"]):
         if "predicted" in assay_site_cell:
             df_site_slice = df_site.query("group == 'predict'")
@@ -134,7 +137,7 @@ def split_fastq_to_target_sites(cfg: dict) -> None:
 
         for suffix in ["_1", "_2"]:
             print(SRR, suffix)
-            df_fq = load_fastq(cfg["output_dir"] / "fastqs" / f"{SRR}{suffix}.fastq")
+            df_fq = load_fastq(output_dir / "fastqs" / f"{SRR}{suffix}.fastq")
             if suffix == "_1":
                 primers = df_site_slice["P1"]
             else:
@@ -145,7 +148,7 @@ def split_fastq_to_target_sites(cfg: dict) -> None:
                 fds = [
                     stack.enter_context(
                         open(
-                            cfg["output_dir"] / "sites" / site / f"{SRR}{suffix}.fastq",
+                            output_dir / "sites" / site / f"{SRR}{suffix}.fastq",
                             "w",
                         )
                     )
@@ -160,9 +163,17 @@ def split_fastq_to_target_sites(cfg: dict) -> None:
                             break
 
 
-def collect_rearr_input(cfg: dict) -> None:
+def collect_rearr_input(
+    output_dir: pathlib.Path,
+    SRP: str,
+    black_list_sites: list[str],
+    extend: int,
+    short_extend: int,
+    train: dict,
+    **kwargs,
+) -> None:
     SRR2cas = (
-        load_meta(cfg)
+        load_meta(output_dir, SRP)
         .assign(
             cas=lambda df: df["assay_site_cell"].map(
                 lambda assay_site_cell: "AsCpf1"
@@ -175,37 +186,35 @@ def collect_rearr_input(cfg: dict) -> None:
         .set_index(keys="run")["cas"]
     )
 
-    df_site = pd.read_csv(cfg["output_dir"] / "target_sites.csv", header=0)
+    df_site = pd.read_csv(output_dir / "target_sites.csv", header=0)
     with (
-        open(cfg["output_dir"] / "rearr.ref", "w") as rd,
-        open(cfg["output_dir"] / "AsCpf1.query", "w") as ad,
-        open(cfg["output_dir"] / "LbCpf1.query", "w") as ld,
+        open(output_dir / "rearr.ref", "w") as rd,
+        open(output_dir / "AsCpf1.query", "w") as ad,
+        open(output_dir / "LbCpf1.query", "w") as ld,
     ):
         ref_id = -1
         for site, ref in zip(df_site["site"], df_site["ref"]):
             # duplicate primers
-            if site in cfg["black_list_sites"]:
+            if site in black_list_sites:
                 continue
 
             print(site)
 
             ref_id += 1
-            ref1 = ref[: cfg["extend"] + cfg["short_extend"]]
-            ref2 = ref[cfg["extend"] - cfg["short_extend"] :]
-            rd.write(
-                f"{0}\t{ref1}\t{cfg['extend']}\t{cfg['short_extend']}\t{ref2}\t{len(ref2)}\n"
-            )
+            ref1 = ref[: extend + short_extend]
+            ref2 = ref[extend - short_extend :]
+            rd.write(f"{0}\t{ref1}\t{extend}\t{short_extend}\t{ref2}\t{len(ref2)}\n")
             rd.flush()
             df_AsCpf1 = []
             df_LbCpf1 = []
-            for fastq_file in os.listdir(cfg["output_dir"] / "sites" / site):
+            for fastq_file in os.listdir(output_dir / "sites" / site):
                 SRR = fastq_file.split("_")[0]
-                if SRR2cas[SRR] not in cfg["train"]["datasets"]:
+                if SRR2cas[SRR] not in train["datasets"]:
                     # control
                     continue
 
                 df_query = (
-                    load_fastq(cfg["output_dir"] / "sites" / site / fastq_file)["query"]
+                    load_fastq(output_dir / "sites" / site / fastq_file)["query"]
                     .str.upper()
                     .value_counts()
                     .reset_index()
@@ -233,22 +242,22 @@ def collect_rearr_input(cfg: dict) -> None:
                 )
 
 
-def align_by_rearr(cfg: dict) -> None:
-    ref_file = cfg["output_dir"] / "rearr.ref"
-    direction_file = cfg["output_dir"] / "rearr.direct"
+def align_by_rearr(output_dir: pathlib.Path, train: dict, **kwargs) -> None:
+    ref_file = output_dir / "rearr.ref"
+    direction_file = output_dir / "rearr.direct"
     with open(ref_file, "r") as rd, open(direction_file, "w") as dd:
         for line in rd:
             dd.write("up\n")
-    for cas in cfg["train"]["datasets"]:
-        query_file = cfg["output_dir"] / f"{cas}.query"
-        alg_file = cfg["output_dir"] / f"{cas}.alg"
+    for cas in train["datasets"]:
+        query_file = output_dir / f"{cas}.query"
+        alg_file = output_dir / f"{cas}.alg"
         sh.bash(
             c=f"rearrangement < {query_file} 3< {ref_file} > {alg_file}",
             _out=sys.stdout,
             _err=sys.stderr,
         )
 
-        correct_file = cfg["output_dir"] / f"{cas}.correct"
+        correct_file = output_dir / f"{cas}.correct"
         with open(alg_file, "r") as fd:
             sh.gawk(
                 "-f",
