@@ -32,9 +32,9 @@ if __name__ == "__main__":
     # for data_name in cfg["train"]["datasets"]:
     #     train.train_model(**cfg, model_name="CRIfuser", data_name=data_name)
 
-    for model_name in cfg["train"]["models"]:
-        train.display_predict(**cfg, model_name=model_name)
+    # for model_name in cfg["train"]["models"]:
+    #     train.display_predict(**cfg, model_name=model_name)
 
     # train.track_training(**cfg)
 
-    # train.compare_best(**cfg)
+    train.compare_best(**cfg)

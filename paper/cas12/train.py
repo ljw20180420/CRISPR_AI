@@ -23,7 +23,7 @@ from AI.preprocess.FOREcasT.model import FOREcasT
 from AI.preprocess.inDelphi.model import inDelphi
 from AI.preprocess.Lindel.model import Lindel
 
-from . import config
+from . import config, draw
 
 
 def get_dataset(
@@ -683,6 +683,14 @@ def compare_best(train: dict, output_dir: pathlib.Path, **kwargs):
                 df_best,
                 x="model_name",
                 y=metric_name,
+                title="AsCas12a" if data_name == "AsCpf1" else "LbCas12a",
+                labels={
+                    "model_name": "model",
+                    metric_name: "negative log-likelihood"
+                    if metric_name == "GreatestCommonCrossEntropy"
+                    else "mean square error",
+                },
+                template=draw.plotly_template(),
             )
 
             (output_dir / "draws" / "bests").mkdir(exist_ok=True, parents=True)
