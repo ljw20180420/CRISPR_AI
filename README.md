@@ -101,6 +101,7 @@ The example training config is `AI/preprocess/train.yaml`. The example testing c
   - Entrez
   - geofetch
   - tikZ
+  - MetaPost
   - dot
   - mermaid
 
